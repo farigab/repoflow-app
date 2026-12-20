@@ -6,7 +6,8 @@ export interface WorkingTreeFile {
   conflicted: boolean;
 }
 
-export interface RebaseBackup { ref: string; subject: string; createdAt: string; }
+export interface RebaseBackup { ref: string; subject: string; branch: string; createdAt: string; }
+export interface RebaseCommitInProgress { hash: string; subject: string; }
 
 export type RepoSpecialState =
   | 'merging'
@@ -27,6 +28,7 @@ export interface WorkingTreeStatus {
   conflicted: WorkingTreeFile[];
   /** Non-null when the repo is in a special in-progress state. */
   specialState?: RepoSpecialState;
+  operationCommit?: RebaseCommitInProgress;
   /** ISO timestamp from FETCH_HEAD mtime — when the last `git fetch` ran. */
   lastFetchAt?: string;
   rebaseBackups: RebaseBackup[];

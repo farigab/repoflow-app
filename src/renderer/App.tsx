@@ -30,6 +30,7 @@ import { RepoSettingsModal } from './components/RepoSettingsModal';
 import { RepositorySelectionScreen } from './components/RepositorySelectionScreen';
 import { RepositoryTabs } from './components/RepositoryTabs';
 import { RebasePlannerModal } from './components/RebasePlannerModal';
+import { RebaseBackupManagerModal } from './components/RebaseBackupManagerModal';
 import { ResetCommitModal } from './components/ResetCommitModal';
 import { StashModal } from './components/StashModal';
 import { UndoModal } from './components/UndoModal';
@@ -94,6 +95,7 @@ export function App() {
   const [compareResult, setCompareResult] = useState<BranchCompareResult | null>(null);
   const [compareInitialRefs, setCompareInitialRefs] = useState<{ baseRef: string; targetRef: string } | null>(null);
   const [rebasePlannerOpen, setRebasePlannerOpen] = useState(false);
+  const [rebaseBackupManagerOpen, setRebaseBackupManagerOpen] = useState(false);
   const [rebaseInitialBaseRef, setRebaseInitialBaseRef] = useState<string>();
   const [rebasePlanCommits, setRebasePlanCommits] = useState<CommitSummary[]>([]);
   const [rebasePreviewFiles, setRebasePreviewFiles] = useState<BranchCompareResult['files']>([]);
@@ -457,7 +459,7 @@ export function App() {
     vscode.postMessage({ type: 'loadMore', payload: { repoRoot: activeSnapshot.repoRoot, limit } });
   }, [activeSnapshot]);
 
-  const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => {
+  const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => {
     if (!activeSnapshot) return;
     const repoRoot = activeSnapshot.repoRoot;
     const state = activeSnapshot.localChanges.specialState ?? '';
@@ -469,6 +471,7 @@ export function App() {
     else if (action === 'push-with-lease') vscode.postMessage({ type: 'pushWithLeaseRepo', payload: { repoRoot } });
     else if (action === 'amend') vscode.postMessage({ type: 'openRepoTerminal', payload: { repoRoot } });
     else if (action === 'restore-rebase') vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot } });
+    else if (action === 'manage-rebase-backups') setRebaseBackupManagerOpen(true);
     else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
   }, [activeSnapshot]);
 
@@ -770,6 +773,14 @@ export function App() {
           preflightResult={rebasePreflight}
           onCheckConflicts={handlePreflightRebasePlan}
           onClose={() => setRebasePlannerOpen(false)}
+        />
+      ) : null}
+      {rebaseBackupManagerOpen && activeSnapshot ? (
+        <RebaseBackupManagerModal
+          backups={activeSnapshot.localChanges.rebaseBackups}
+          onRestore={(backupRef) => { setRebaseBackupManagerOpen(false); vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot: activeSnapshot.repoRoot, backupRef } }); }}
+          onDelete={(backupRef) => vscode.postMessage({ type: 'deleteRebaseBackup', payload: { repoRoot: activeSnapshot.repoRoot, backupRef } })}
+          onClose={() => setRebaseBackupManagerOpen(false)}
         />
       ) : null}
       {undoOpen && activeSnapshot ? (

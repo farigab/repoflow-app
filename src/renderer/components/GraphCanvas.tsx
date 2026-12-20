@@ -21,7 +21,7 @@ interface GraphCanvasProps {
     onOpenBranchCompareModal: () => void;
     onOpenUndoModal: () => void;
     onOpenRebasePlanner: () => void;
-    onBannerAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => void;
+    onBannerAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => void;
     rebaseProgress: { completed: number; total: number; commitHash: string; subject: string } | null;
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
@@ -114,7 +114,7 @@ function formatTimeAgo(isoDate: string): string {
 
 function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConflict, onCompareUpstream, rebaseProgress }: {
     status: WorkingTreeStatus;
-    onAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => void;
+    onAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase' | 'manage-rebase-backups') => void;
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
     onCompareUpstream: () => void;
@@ -168,6 +168,7 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConfl
                     )}
                     {status.specialState === 'rebasing' && !hasConflicts && <button type="button" className="repo-status-banner__btn" onClick={() => onAction('amend')} title="Open the repository terminal and run git commit --amend"><i className="codicon codicon-terminal" aria-hidden="true" /> Amend commit</button>}
                     {status.rebaseBackups.length > 0 && <button type="button" className="repo-status-banner__btn repo-status-banner__btn--danger" onClick={() => onAction('restore-rebase')} title={`Choose from ${status.rebaseBackups.length} saved history snapshots`}><i className="codicon codicon-history" aria-hidden="true" /> Restore saved history ({status.rebaseBackups.length})</button>}
+                    {status.rebaseBackups.length > 0 && <button type="button" className="repo-status-banner__btn" onClick={() => onAction('manage-rebase-backups')} title="Delete saved history snapshots you no longer need"><i className="codicon codicon-settings-gear" aria-hidden="true" /> Manage backups</button>}
                     {canSkip && (
                         <button type="button" className="repo-status-banner__btn" onClick={() => onAction('skip')} title="Skip current commit during rebase">
                             <i className="codicon codicon-debug-step-over" aria-hidden="true" /> Skip
@@ -204,13 +205,13 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConfl
                 </div>
             </div>
             {status.specialState === 'rebasing' && !hasConflicts && (
-                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused. Amend the current commit if needed, then select Continue.</div>
+                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused{status.operationCommit ? ` at ${status.operationCommit.subject || status.operationCommit.hash.slice(0, 8)} (${status.operationCommit.hash.slice(0, 8)})` : ''}. Amend the commit if needed, then select Continue.</div>
             )}
             {rebaseProgress && <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying {rebaseProgress.completed} of {rebaseProgress.total}: {rebaseProgress.subject || rebaseProgress.commitHash.slice(0, 8)}</div>}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">
                     <span className="repo-status-banner__conflicts-label">
-                        <i className="codicon codicon-warning" aria-hidden="true" /> Resolve each file, then mark it resolved:
+                        <i className="codicon codicon-warning" aria-hidden="true" /> {status.conflicted.length} conflict{status.conflicted.length === 1 ? '' : 's'}{status.specialState === 'rebasing' && status.operationCommit ? ` while replaying ${status.operationCommit.subject || status.operationCommit.hash.slice(0, 8)} (${status.operationCommit.hash.slice(0, 8)})` : ''}. Open each file, resolve it, then mark it resolved:
                     </span>
                     <div className="repo-status-banner__conflicts-list">
                         {status.conflicted.map((f) => (

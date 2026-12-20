@@ -98,6 +98,7 @@ export class DesktopMessageController {
       startRebasePlan: async (p) => this.handleStartRebasePlan(p),
       preflightRebasePlan: async (p) => this.handlePreflightRebasePlan(p),
       restoreRebaseBackup: async (p) => this.handleRestoreRebaseBackup(p),
+      deleteRebaseBackup: async (p) => this.handleDeleteRebaseBackup(p),
       openRepoTerminal: async (p) => this.handleOpenRepoTerminal(p),
       copyHash: async (p) => this.handleCopyHash(p),
       copySubject: async (p) => this.handleCopySubject(p),
@@ -466,15 +467,25 @@ export class DesktopMessageController {
     let backupRef = payload.backupRef;
     if (!backupRef) {
       if (backups.length === 0) return;
-      const choices = [...backups.map((backup) => `${backup.subject} · ${backup.createdAt}`), 'Cancel'];
+        const choices = [...backups.map((backup) => `${backup.subject} · ${backup.branch} · ${backup.createdAt}`), 'Cancel'];
       const selection = await dialog.showMessageBox(this.window, { type: 'question', title: 'Restore saved history', message: 'Choose a saved history snapshot.', buttons: choices, defaultId: 0, cancelId: choices.length - 1, noLink: true });
       if (selection.response >= backups.length) return;
       backupRef = backups[selection.response]?.ref;
     }
-    if (!backupRef || !/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    if (!backupRef || !/^refs\/repoflow\/rebase-backups\/[0-9]+-(?:[a-z0-9._-]+-)?[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
     if (!await this.confirm(`Restore saved history (${backupRef.split('/').at(-1)})? The current history will also be saved so you can switch back. Uncommitted changes will be discarded.`, 'Restore History')) return;
     await this.executeRepositoryAction(payload.repoRoot, 'Restoring pre-rebase history...', async () => {
       await this.repository.restoreRebaseBackup(payload.repoRoot, backupRef);
+    });
+  }
+
+  private async handleDeleteRebaseBackup(payload: PayloadFor<'deleteRebaseBackup'>): Promise<void> {
+    const backups = await this.repository.listRebaseBackups(payload.repoRoot);
+    const backup = backups.find((entry) => entry.ref === payload.backupRef);
+    if (!backup) throw new Error('That saved history snapshot no longer exists. Refresh the backup list and try again.');
+    if (!await this.confirm(`Delete saved history “${backup.subject}” from ${backup.branch}? It cannot be restored from RepoFlow after deletion.`, 'Delete Backup')) return;
+    await this.executeRepositoryAction(payload.repoRoot, 'Deleting saved history...', async () => {
+      await this.repository.deleteRebaseBackup(payload.repoRoot, backup.ref);
     });
   }
 
