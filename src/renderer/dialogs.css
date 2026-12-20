@@ -21,22 +21,23 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgb(10 10 11 / 78%);
+  background: rgba(41, 59, 48, .38);
+  backdrop-filter: blur(4px);
 }
 
 .repo-dialog {
-  --surface: #101012;
-  --text: #ececea;
-  --muted: #85857f;
-  --dim: #a5a5a0;
-  --line: #1f1f22;
-  --line-soft: #1a1a1d;
-  --line-input: #2a2a2e;
-  --warn: #d4b66a;
-  --danger: #e08a8a;
+  --surface: #fdf7e9;
+  --text: #293b30;
+  --muted: #515e47;
+  --dim: #68735d;
+  --line: #d4c7a6;
+  --line-soft: #e8dfc8;
+  --line-input: #c9bd9e;
+  --warn: #94652f;
+  --danger: #a34f49;
   --mono: 'JetBrains Mono', monospace;
   --gutter: 36px;
-  color-scheme: dark;
+  color-scheme: light;
   display: flex;
   flex-direction: column;
   width: 592px;
@@ -46,15 +47,15 @@
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px 20px 14px 18px;
   color: var(--text);
-  font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  font: 400 14px/1.5 'Karla Variable', Karla, 'Segoe UI', sans-serif;
   overflow-wrap: anywhere;
   white-space: normal;
   text-align: left;
 }
 
-.repo-dialog * { min-width: 0; scrollbar-width: thin; scrollbar-color: #424246 transparent; }
+.repo-dialog * { min-width: 0; scrollbar-width: thin; scrollbar-color: #b7ad92 transparent; }
 .repo-dialog :is(h2, h3, h4, p, ul) { margin: 0; padding: 0; }
 .repo-dialog :is(h2, h3, h4, strong) { font-weight: 500; }
 .repo-dialog :is(h3, h4) { font-size: inherit; }
@@ -94,7 +95,7 @@
 }
 
 .repo-dialog__header .dialog-caption code { font-size: 11px; }
-.repo-dialog__header h2 { margin-top: 6px; font-size: 20px; line-height: 1.2; letter-spacing: -.01em; }
+.repo-dialog__header h2 { margin-top: 6px; font: 400 22px/1.2 Georgia, 'Times New Roman', serif; letter-spacing: -.02em; }
 .repo-dialog__header p { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .repo-dialog__header .icon-action { margin: -10px -12px 0 0; }
 
@@ -126,16 +127,16 @@
   padding: 8px 20px;
   border-radius: 8px;
   color: var(--text);
-  font: 500 13px/1.4 Inter, system-ui, sans-serif;
+  font: 600 14px/1.4 'Karla Variable', Karla, 'Segoe UI', sans-serif;
   border: 1px solid var(--line-input);
   background: transparent;
   box-shadow: none;
 }
 
-.repo-dialog button:enabled:hover { border-color: #55555a; }
-.repo-dialog .dialog-primary { background: var(--text); border-color: var(--text); color: #0a0a0b; }
-.repo-dialog .dialog-primary:enabled:hover { background: white; border-color: white; }
-.repo-dialog .dialog-danger { color: var(--danger); border-color: #4a2a2a; }
+.repo-dialog button:enabled:hover { border-color: #8ea180; background-color: #f0f1e2; }
+.repo-dialog .dialog-primary { background: #3f5a43; border-color: #2d4331; color: #fbf5e3; }
+.repo-dialog .dialog-primary:enabled:hover { background: #526f55; border-color: #3f5a43; }
+.repo-dialog .dialog-danger { color: var(--danger); border-color: #d8b2a8; }
 .repo-dialog .dialog-danger:enabled:hover { border-color: var(--danger); }
 .repo-dialog :disabled { opacity: .4; cursor: not-allowed; }
 
@@ -159,13 +160,13 @@
   border-radius: 0;
   padding: 0;
   outline: none;
-  background: transparent;
+  background: color-mix(in srgb, var(--surface) 88%, #e4e7d3 12%);
   color: var(--text);
   font: 400 14px/1.45 Inter, system-ui, sans-serif;
 }
 
-.repo-dialog :is(input, select, textarea):focus { border-color: var(--text); }
-.repo-dialog :is(input, textarea)::placeholder { color: #7c7c77; }
+.repo-dialog :is(input, select, textarea):focus { border-color: #667e49; }
+.repo-dialog :is(input, textarea)::placeholder { color: #737b69; }
 .repo-dialog select {
   appearance: none;
   cursor: pointer;
@@ -194,7 +195,7 @@
 }
 
 .repo-dialog :is(button, summary, [tabindex], input[type=checkbox], input[type=radio]):focus-visible {
-  outline: 1px solid var(--text);
+  outline: 3px solid #5e7391;
   outline-offset: 2px;
 }
 
@@ -234,7 +235,7 @@
 .repo-dialog [role=alert], .repo-dialog .dialog-warning { color: var(--warn); }
 .dialog-warning { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 18px; }
 .dialog-warning svg { margin-top: 1px; }
-.repo-dialog .dialog-warning--boxed { padding: 14px 16px; border: 1px solid #3a3220; border-radius: 10px; }
+.repo-dialog .dialog-warning--boxed { padding: 14px 16px; border: 1px solid #d7c49f; border-radius: 10px 13px 9px 12px; background: #f6efdc; }
 
 /* Repository settings */
 .config-section, .config-row {
@@ -465,4 +466,73 @@ label.branch-row { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   .repo-dialog :is(button, summary, input, select, textarea) { transition: none; }
+}
+
+.repo-dialog,
+.repo-dialog :is(button, summary, input, select, textarea) {
+  font-family: 'Karla Variable', Karla, 'Segoe UI', sans-serif;
+}
+
+.repo-dialog .dialog-caption,
+.repo-dialog .config-section h3,
+.repo-dialog .config-row > span {
+  font-family: 'Karla Variable', Karla, 'Segoe UI', sans-serif;
+}
+
+.repo-dialog .dialog-caption {
+  letter-spacing: .09em;
+  color: #68735d;
+}
+
+.repo-dialog .repo-dialog__header,
+.repo-dialog .repo-dialog__footer,
+.repo-dialog .dialog-toolbar,
+.repo-dialog .stash-tabs,
+.repo-dialog .dialog-section + .dialog-section,
+.repo-dialog li + li {
+  border-color: #e1d7be;
+}
+
+.repo-dialog :is(input, select, textarea) {
+  border-color: #c9bd9e;
+  border-radius: 9px 11px 8px 10px;
+  color: #293b30;
+  background-color: #fffaf0;
+  font-family: 'Karla Variable', Karla, 'Segoe UI', sans-serif;
+}
+
+.repo-dialog textarea {
+  border: 1px solid #c9bd9e;
+}
+
+.repo-dialog .dialog-tag {
+  border-color: #d4c7a6;
+  border-radius: 7px 9px 6px 8px;
+  color: #515e47;
+}
+
+.repo-dialog .dialog-primary {
+  font-weight: 700;
+}
+
+.repo-dialog .dialog-danger:enabled:hover {
+  background: #f7e8e2;
+  border-color: #a34f49;
+}
+
+.repo-dialog .stash-tabs button[aria-selected=true],
+.repo-dialog .stash-tabs button:enabled:hover {
+  color: #3f5a43;
+  border-color: #667e49;
+}
+
+.repo-dialog .rebase-planner__preview,
+.repo-dialog .rebase-planner__base {
+  border-color: #e1d7be;
+  background: rgba(244, 239, 223, .64);
+}
+
+.repo-dialog .branch-row[aria-current=true]::before {
+  background: #667e49;
+  border-color: #667e49;
 }

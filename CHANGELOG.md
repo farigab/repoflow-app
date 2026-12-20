@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Changed:** Restyled the standalone desktop interface with cream paper surfaces, sage accents, Georgia headings, and Karla controls across the repository selector, graph, panels, and dialogs.
+- **Changed:** Updated the standalone app icon and hero artwork to match the watercolor-inspired brand treatment.
+
 ## 0.1.0 - 2026-12-20
 
 - Added selectable, reversible saved-history restoration for rebase recovery.
