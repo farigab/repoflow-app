@@ -8,6 +8,12 @@ const distRoot = path.join(desktopRoot, 'dist');
 const rendererDist = path.join(distRoot, 'renderer');
 const watch = process.argv.includes('--watch');
 
+// The renderer embeds the fonts and icons, so ship their notices with the bundle.
+await mkdir(path.join(distRoot, 'licenses'), { recursive: true });
+for (const pkg of ['@fontsource-variable/inter', '@fontsource/jetbrains-mono', 'lucide-react']) {
+  await copyFile(path.join(desktopRoot, 'node_modules', pkg, 'LICENSE'), path.join(distRoot, 'licenses', `${path.basename(pkg)}.txt`));
+}
+
 const shared = {
   bundle: true,
   sourcemap: watch,
