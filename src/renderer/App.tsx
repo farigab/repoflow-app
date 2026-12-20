@@ -100,7 +100,7 @@ export function App() {
   const [rebaseMergeCommitCount, setRebaseMergeCommitCount] = useState(0);
   const [rebasePlanBaseRef, setRebasePlanBaseRef] = useState<string>();
   const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } | null>(null);
-  const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string } | null>(null);
+  const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string; subject: string } | null>(null);
   const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
   const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
   const [diffView, setDiffView] = useState<DiffViewPayload | null>(null);
@@ -468,7 +468,7 @@ export function App() {
     else if (action === 'push') vscode.postMessage({ type: 'pushRepo', payload: { repoRoot } });
     else if (action === 'push-with-lease') vscode.postMessage({ type: 'pushWithLeaseRepo', payload: { repoRoot } });
     else if (action === 'amend') vscode.postMessage({ type: 'openRepoTerminal', payload: { repoRoot } });
-    else if (action === 'restore-rebase' && activeSnapshot.localChanges.rebaseBackup) vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot, backupRef: activeSnapshot.localChanges.rebaseBackup.ref } });
+    else if (action === 'restore-rebase') vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot } });
     else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
   }, [activeSnapshot]);
 

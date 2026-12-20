@@ -462,10 +462,19 @@ export class DesktopMessageController {
   }
 
   private async handleRestoreRebaseBackup(payload: PayloadFor<'restoreRebaseBackup'>): Promise<void> {
-    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(payload.backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
-    if (!await this.confirm(`Restore history saved before the rebase (${payload.backupRef.split('/').at(-1)})? This resets the current branch and discards uncommitted changes.`, 'Restore History')) return;
+    const backups = await this.repository.listRebaseBackups(payload.repoRoot);
+    let backupRef = payload.backupRef;
+    if (!backupRef) {
+      if (backups.length === 0) return;
+      const choices = [...backups.map((backup) => `${backup.subject} · ${backup.createdAt}`), 'Cancel'];
+      const selection = await dialog.showMessageBox(this.window, { type: 'question', title: 'Restore saved history', message: 'Choose a saved history snapshot.', buttons: choices, defaultId: 0, cancelId: choices.length - 1, noLink: true });
+      if (selection.response >= backups.length) return;
+      backupRef = backups[selection.response]?.ref;
+    }
+    if (!backupRef || !/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    if (!await this.confirm(`Restore saved history (${backupRef.split('/').at(-1)})? The current history will also be saved so you can switch back. Uncommitted changes will be discarded.`, 'Restore History')) return;
     await this.executeRepositoryAction(payload.repoRoot, 'Restoring pre-rebase history...', async () => {
-      await this.repository.restoreRebaseBackup(payload.repoRoot, payload.backupRef);
+      await this.repository.restoreRebaseBackup(payload.repoRoot, backupRef);
     });
   }
 

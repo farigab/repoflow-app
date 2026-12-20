@@ -1,4 +1,4 @@
-import type { BranchCompareResult, CommitSummary } from '../models';
+import type { BranchCompareResult, CommitSummary, RebaseBackup } from '../models';
 
 export interface GitBranchPort {
   createBranch(repoRoot: string, name: string, fromRef?: string): Promise<void>;
@@ -11,4 +11,5 @@ export interface GitBranchPort {
   rebaseWithPlan(repoRoot: string, onto: string, plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>, onProgress?: (progress: { completed: number; total: number; commitHash: string }) => void, options?: { createBackup?: boolean }): Promise<string>;
   preflightRebasePlan(repoRoot: string, onto: string, plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>): Promise<{ conflicts: string[]; conflictCommit?: { hash: string; subject: string } }>;
   restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void>;
+  listRebaseBackups(repoRoot: string): Promise<RebaseBackup[]>;
 }

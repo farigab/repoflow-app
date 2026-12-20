@@ -29,7 +29,7 @@ export type WebviewToExtensionMessage =
   | { type: 'loadRebasePlan'; payload: { repoRoot: string; baseRef: string } }
   | { type: 'startRebasePlan'; payload: { repoRoot: string; baseRef: string; plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }> } }
   | { type: 'preflightRebasePlan'; payload: { repoRoot: string; baseRef: string; plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }> } }
-  | { type: 'restoreRebaseBackup'; payload: { repoRoot: string; backupRef: string } }
+  | { type: 'restoreRebaseBackup'; payload: { repoRoot: string; backupRef?: string } }
   | { type: 'openRepoTerminal'; payload: { repoRoot: string } }
   | { type: 'copyHash'; payload: { hash: string } }
   | { type: 'copySubject'; payload: { subject: string } }
@@ -90,5 +90,5 @@ export type ExtensionToWebviewMessage =
   | { type: 'branchCompareResult'; payload: BranchCompareResult }
   | { type: 'rebasePlan'; payload: { repoRoot: string; baseRef: string; commits: import('../core/models').CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] } }
   | { type: 'rebasePreflight'; payload: { repoRoot: string; baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } }
-  | { type: 'rebaseProgress'; payload: { repoRoot: string; completed: number; total: number; commitHash: string } }
+  | { type: 'rebaseProgress'; payload: { repoRoot: string; completed: number; total: number; commitHash: string; subject: string } }
   | { type: 'undoEntries'; payload: { entries: UndoEntry[] } };

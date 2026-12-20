@@ -6,6 +6,8 @@ export interface WorkingTreeFile {
   conflicted: boolean;
 }
 
+export interface RebaseBackup { ref: string; subject: string; createdAt: string; }
+
 export type RepoSpecialState =
   | 'merging'
   | 'rebasing'
@@ -27,5 +29,5 @@ export interface WorkingTreeStatus {
   specialState?: RepoSpecialState;
   /** ISO timestamp from FETCH_HEAD mtime — when the last `git fetch` ran. */
   lastFetchAt?: string;
-  rebaseBackup?: { ref: string; subject: string };
+  rebaseBackups: RebaseBackup[];
 }

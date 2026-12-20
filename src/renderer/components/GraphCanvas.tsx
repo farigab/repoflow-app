@@ -22,7 +22,7 @@ interface GraphCanvasProps {
     onOpenUndoModal: () => void;
     onOpenRebasePlanner: () => void;
     onBannerAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => void;
-    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
+    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string } | null;
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
     onCompareUpstream: () => void;
@@ -118,7 +118,7 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConfl
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
     onCompareUpstream: () => void;
-    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
+    rebaseProgress: { completed: number; total: number; commitHash: string; subject: string } | null;
 }) {
     const hasSpecialState = Boolean(status.specialState);
     const hasConflicts = status.conflicted.length > 0;
@@ -167,7 +167,7 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConfl
                         </button>
                     )}
                     {status.specialState === 'rebasing' && !hasConflicts && <button type="button" className="repo-status-banner__btn" onClick={() => onAction('amend')} title="Open the repository terminal and run git commit --amend"><i className="codicon codicon-terminal" aria-hidden="true" /> Amend commit</button>}
-                    {status.rebaseBackup && <button type="button" className="repo-status-banner__btn repo-status-banner__btn--danger" onClick={() => onAction('restore-rebase')} title={`Restore history saved before the rebase: ${status.rebaseBackup.subject}`}><i className="codicon codicon-history" aria-hidden="true" /> Restore pre-rebase history</button>}
+                    {status.rebaseBackups.length > 0 && <button type="button" className="repo-status-banner__btn repo-status-banner__btn--danger" onClick={() => onAction('restore-rebase')} title={`Choose from ${status.rebaseBackups.length} saved history snapshots`}><i className="codicon codicon-history" aria-hidden="true" /> Restore saved history ({status.rebaseBackups.length})</button>}
                     {canSkip && (
                         <button type="button" className="repo-status-banner__btn" onClick={() => onAction('skip')} title="Skip current commit during rebase">
                             <i className="codicon codicon-debug-step-over" aria-hidden="true" /> Skip
@@ -206,7 +206,7 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConfl
             {status.specialState === 'rebasing' && !hasConflicts && (
                 <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused. Amend the current commit if needed, then select Continue.</div>
             )}
-            {rebaseProgress && <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying commit {rebaseProgress.completed} of {rebaseProgress.total} · {rebaseProgress.commitHash.slice(0, 8)}</div>}
+            {rebaseProgress && <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying {rebaseProgress.completed} of {rebaseProgress.total}: {rebaseProgress.subject || rebaseProgress.commitHash.slice(0, 8)}</div>}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">
                     <span className="repo-status-banner__conflicts-label">
