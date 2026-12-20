@@ -21,7 +21,8 @@ interface GraphCanvasProps {
     onOpenBranchCompareModal: () => void;
     onOpenUndoModal: () => void;
     onOpenRebasePlanner: () => void;
-    onBannerAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch') => void;
+    onBannerAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => void;
+    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
     onCompareUpstream: () => void;
@@ -111,12 +112,13 @@ function formatTimeAgo(isoDate: string): string {
     return `${days}d ago`;
 }
 
-function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConflict, onCompareUpstream }: {
+function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConflict, onCompareUpstream, rebaseProgress }: {
     status: WorkingTreeStatus;
-    onAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch') => void;
+    onAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => void;
     onOpenConflictFile: (filePath: string) => void;
     onResolveConflict: (filePath: string) => void;
     onCompareUpstream: () => void;
+    rebaseProgress: { completed: number; total: number; commitHash: string } | null;
 }) {
     const hasSpecialState = Boolean(status.specialState);
     const hasConflicts = status.conflicted.length > 0;
@@ -164,6 +166,8 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConfl
                             <i className="codicon codicon-play" aria-hidden="true" /> Continue
                         </button>
                     )}
+                    {status.specialState === 'rebasing' && !hasConflicts && <button type="button" className="repo-status-banner__btn" onClick={() => onAction('amend')} title="Open the repository terminal and run git commit --amend"><i className="codicon codicon-terminal" aria-hidden="true" /> Amend commit</button>}
+                    {status.rebaseBackup && <button type="button" className="repo-status-banner__btn repo-status-banner__btn--danger" onClick={() => onAction('restore-rebase')} title={`Restore history saved before the rebase: ${status.rebaseBackup.subject}`}><i className="codicon codicon-history" aria-hidden="true" /> Restore pre-rebase history</button>}
                     {canSkip && (
                         <button type="button" className="repo-status-banner__btn" onClick={() => onAction('skip')} title="Skip current commit during rebase">
                             <i className="codicon codicon-debug-step-over" aria-hidden="true" /> Skip
@@ -202,6 +206,7 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConfl
             {status.specialState === 'rebasing' && !hasConflicts && (
                 <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused. Amend the current commit if needed, then select Continue.</div>
             )}
+            {rebaseProgress && <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" /> Applying commit {rebaseProgress.completed} of {rebaseProgress.total} · {rebaseProgress.commitHash.slice(0, 8)}</div>}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">
                     <span className="repo-status-banner__conflicts-label">
@@ -280,7 +285,7 @@ function highlightText(text: string, pattern: RegExp | null): ReactNode {
     return <>{parts}</>;
 }
 
-export function GraphCanvas({ snapshot, selectedCommitHash, selectedUncommitted, onSelectCommit, onSelectUncommitted, onOpenContextMenu, onLoadMore, onOpenSettings, onOpenPR, onOpenBranches, onOpenDeleteBranches, onOpenStashModal, onOpenWorktreeModal, onOpenBranchCompareModal, onOpenUndoModal, onOpenRebasePlanner, onBannerAction, onOpenConflictFile, onResolveConflict, onCompareUpstream }: GraphCanvasProps) {
+export function GraphCanvas({ snapshot, selectedCommitHash, selectedUncommitted, onSelectCommit, onSelectUncommitted, onOpenContextMenu, onLoadMore, onOpenSettings, onOpenPR, onOpenBranches, onOpenDeleteBranches, onOpenStashModal, onOpenWorktreeModal, onOpenBranchCompareModal, onOpenUndoModal, onOpenRebasePlanner, onBannerAction, rebaseProgress, onOpenConflictFile, onResolveConflict, onCompareUpstream }: GraphCanvasProps) {
     const rowHeight = 46;
     const laneGap = 20;
     const graphWidth = Math.max(110, 52 + (snapshot.maxLane + 1) * laneGap);
@@ -499,7 +504,7 @@ export function GraphCanvas({ snapshot, selectedCommitHash, selectedUncommitted,
                 />
             </header>
 
-            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} onCompareUpstream={onCompareUpstream} />
+            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} rebaseProgress={rebaseProgress} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} onCompareUpstream={onCompareUpstream} />
 
             <div className="graph__body">
                 {searchOpen && (

@@ -144,6 +144,8 @@ npm run dist:macx64
 - checkout / cherry-pick / revert / drop / merge / rebase actions
 - interactive rebase planner with commit reordering, squash, fixup, reword, edit, drop, and a live history preview
   - Reword replaces the selected commit message; Edit pauses the rebase so you can amend the commit and continue from the repository status banner.
+  - Review file changes side by side, run a conflict preflight in a disposable worktree, and restore the saved pre-rebase history from the repository banner.
+  - Active replays show their current commit and progress; conflict preflight identifies the first conflicting commit and files.
 - stashes
 - worktrees
 - repo settings

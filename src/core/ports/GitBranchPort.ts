@@ -8,5 +8,7 @@ export interface GitBranchPort {
   merge(repoRoot: string, sourceBranch: string): Promise<void>;
   rebase(repoRoot: string, onto: string): Promise<void>;
   getRebaseCommits(repoRoot: string, onto: string): Promise<{ commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] }>;
-  rebaseWithPlan(repoRoot: string, onto: string, plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>): Promise<void>;
+  rebaseWithPlan(repoRoot: string, onto: string, plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>, onProgress?: (progress: { completed: number; total: number; commitHash: string }) => void, options?: { createBackup?: boolean }): Promise<string>;
+  preflightRebasePlan(repoRoot: string, onto: string, plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>): Promise<{ conflicts: string[]; conflictCommit?: { hash: string; subject: string } }>;
+  restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void>;
 }

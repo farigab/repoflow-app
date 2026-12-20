@@ -26,6 +26,7 @@ import type {
 import type { GitRepository } from '../../core/ports/GitRepository';
 import { EMPTY_TREE } from '../../shared/constants';
 import { GitCache } from './GitCache';
+import { createRebaseSequenceEditor, preflightRebasePlan as runRebasePreflight } from './RebaseSequenceEditor';
 import {
   escapePathSpec,
   parseCompareCommits,
@@ -226,12 +227,15 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async getLocalChanges(repoRoot: string): Promise<WorkingTreeStatus> {
-    const [raw, rawGitDir] = await Promise.all([
+    const [raw, rawGitDir, backupRaw] = await Promise.all([
       this.runGit(repoRoot, ['status', '--porcelain=2', '--branch', '--find-renames']),
-      this.runGit(repoRoot, ['rev-parse', '--git-dir'])
+      this.runGit(repoRoot, ['rev-parse', '--git-dir']),
+      this.runGit(repoRoot, ['for-each-ref', '--count=1', '--sort=-refname', '--format=%(refname)%1f%(subject)', 'refs/repoflow/rebase-backups']).catch(() => '')
     ]);
 
     const status = parseWorkingTreeStatus(raw);
+    const [backupRef, backupSubject] = backupRaw.trim().split('\x1f');
+    if (backupRef?.startsWith('refs/repoflow/rebase-backups/')) status.rebaseBackup = { ref: backupRef, subject: backupSubject ?? 'Pre-rebase history' };
 
     const gitDir = rawGitDir.trim();
     const resolvedGitDir = path.isAbsolute(gitDir) ? gitDir : path.join(repoRoot, gitDir);
@@ -529,60 +533,63 @@ export class GitCliRepository implements GitRepository {
   public async rebaseWithPlan(
     repoRoot: string,
     onto: string,
-    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>
-  ): Promise<void> {
+    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>,
+    onProgress?: (progress: { completed: number; total: number; commitHash: string }) => void,
+    options?: { createBackup?: boolean }
+  ): Promise<string> {
     const baseRef = onto.trim();
     if (!baseRef) throw new Error('Choose a base branch for the rebase.');
     if (plan.length === 0) throw new Error('The rebase plan has no commits.');
-    if (plan[0].action === 'squash' || plan[0].action === 'fixup') {
-      throw new Error('The first commit must be kept with pick.');
-    }
+    if (plan[0].action === 'squash' || plan[0].action === 'fixup') throw new Error('The first commit must be kept with pick.');
     const preserveMerges = plan.some((item) => item.action === 'merge');
     const allowedActions = new Set(['pick', 'squash', 'fixup', 'reword', 'edit', 'drop', 'merge']);
     let hasKeptPrevious = false;
     for (const item of plan) {
       if (!allowedActions.has(item.action)) throw new Error('Invalid rebase action.');
-      if (item.action === 'reword' && !item.message?.trim()) {
-        throw new Error('Reword commits need a non-empty message.');
-      }
+      if (item.action === 'reword' && !item.message?.trim()) throw new Error('Reword commits need a non-empty message.');
       if (item.action === 'drop') continue;
-      if (preserveMerges && (item.action === 'squash' || item.action === 'fixup')) {
-        throw new Error('Squash and fixup are disabled when preserving merge commits.');
-      }
-      if ((item.action === 'squash' || item.action === 'fixup') && !hasKeptPrevious) {
-        throw new Error('Squash and fixup need a previous commit to combine with.');
-      }
+      if (preserveMerges && (item.action === 'squash' || item.action === 'fixup')) throw new Error('Squash and fixup are disabled when preserving merge commits.');
+      if ((item.action === 'squash' || item.action === 'fixup') && !hasKeptPrevious) throw new Error('Squash and fixup need a previous commit to combine with.');
       if (item.action === 'pick' || item.action === 'reword' || item.action === 'edit') hasKeptPrevious = true;
     }
-
-    const editorPath = path.join(os.tmpdir(), `repoflow-sequence-editor-${Date.now()}-${Math.random().toString(36).slice(2)}.cjs`);
-    const planBase64 = Buffer.from(JSON.stringify(plan), 'utf8').toString('base64');
-    const editorSource = [
-      "const fs = require('node:fs');",
-      "const plan = JSON.parse(Buffer.from(process.argv[2], 'base64').toString('utf8'));",
-      "const todoPath = process.argv[3];",
-      "const lines = fs.readFileSync(todoPath, 'utf8').split(/\\r?\\n/);",
-      "const picks = lines.map((line) => [line.match(/^\\s*pick\\s+([0-9a-f]+)/i)?.[1], line]).filter(([hash]) => hash);",
-      "const quote = (value) => \"'\" + value.replace(/'/g, \"'\\\\''\") + \"'\";",
-      "const applyAction = (line, action, message) => { if (action === 'reword') { const code = \"const cp=require('node:child_process');const m=Buffer.from(process.argv[1],'base64').toString('utf8');cp.execFileSync('git',['commit','--amend','-m',m],{stdio:'inherit'});\"; return [line.replace(/^\\s*pick\\b/, 'pick'), 'exec ' + quote(process.execPath) + ' -e ' + quote(code) + ' ' + Buffer.from(message.trim(), 'utf8').toString('base64')]; } return [line.replace(/^\\s*pick\\b/, action)]; };",
-      "const ordered = plan.some(({ action }) => action === 'merge') ? lines.flatMap((line) => { const match = line.match(/^\\s*pick\\s+([0-9a-f]+)/i); if (!match) return [line]; const item = plan.find(({ hash }) => hash.startsWith(match[1])); if (!item) throw new Error('Commit missing from rebase todo: ' + match[1]); return applyAction(line, item.action, item.message); }) : plan.flatMap(({ hash, action, message }) => { const line = picks.find(([shortHash]) => hash.startsWith(shortHash))?.[1]; if (!line) throw new Error('Commit missing from rebase todo: ' + hash); return applyAction(line, action, message); });",
-      "fs.writeFileSync(todoPath, ordered.join('\\n') + '\\n');"
-    ].join('\n');
-    await fs.writeFile(editorPath, editorSource, 'utf8');
+    const backupRef = options?.createBackup === false ? '' : `refs/repoflow/rebase-backups/${Date.now()}-${(await this.runGit(repoRoot, ['rev-parse', '--short=8', 'HEAD'])).trim()}`;
+    if (backupRef) await this.runGit(repoRoot, ['update-ref', backupRef, 'HEAD']);
+    const progressPath = onProgress ? path.join(os.tmpdir(), `repoflow-rebase-progress-${process.pid}-${Date.now()}.txt`) : undefined;
+    const editor = await createRebaseSequenceEditor(plan, progressPath);
+    let lastProgress = '';
+    const pollProgress = async () => {
+      if (!progressPath || !onProgress) return;
+      const value = await fs.readFile(progressPath, 'utf8').catch(() => '');
+      if (!value || value === lastProgress) return;
+      lastProgress = value;
+      const match = /^(\d+)\/(\d+)\s+([0-9a-f]+)/i.exec(value.trim());
+      if (match) onProgress({ completed: Number(match[1]), total: Number(match[2]), commitHash: match[3] });
+    };
+    const progressTimer = progressPath ? setInterval(() => { void pollProgress(); }, 150) : undefined;
     try {
-      await this.runGit(repoRoot, ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef], {
-        env: {
-          GIT_SEQUENCE_EDITOR: `"${process.execPath}" "${editorPath}" ${planBase64}`,
-          GIT_EDITOR: 'true'
-        }
-      });
-      this.graphCache.clear();
+      await this.runGit(repoRoot, ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef], { env: { GIT_SEQUENCE_EDITOR: editor.command, GIT_EDITOR: 'true' } });
+      await pollProgress();
+      return backupRef;
     } finally {
+      if (progressTimer) clearInterval(progressTimer);
       this.graphCache.clear();
-      await fs.rm(editorPath, { force: true });
+      await fs.rm(editor.path, { force: true });
+      if (progressPath) await fs.rm(progressPath, { force: true });
     }
   }
 
+  public async preflightRebasePlan(repoRoot: string, onto: string, plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>): Promise<{ conflicts: string[]; conflictCommit?: { hash: string; subject: string } }> {
+    return runRebasePreflight(repoRoot, onto, plan, (root, args, options) => this.runGit(root, args, options), (root, base, items) => this.rebaseWithPlan(root, base, items, undefined, { createBackup: false }));
+  }
+
+  public async restoreRebaseBackup(repoRoot: string, backupRef: string): Promise<void> {
+    if (!/^refs\/repoflow\/rebase-backups\/[0-9]+-[0-9a-f]{8}$/i.test(backupRef)) throw new Error('Invalid RepoFlow rebase backup reference.');
+    await this.runGit(repoRoot, ['show-ref', '--verify', '--quiet', backupRef]);
+    if ((await this.getLocalChanges(repoRoot)).specialState === 'rebasing') await this.runGit(repoRoot, ['rebase', '--abort']);
+    await this.runGit(repoRoot, ['reset', '--hard', backupRef]);
+    await this.runGit(repoRoot, ['update-ref', '-d', backupRef]);
+    this.graphCache.clear();
+  }
   public async resetTo(repoRoot: string, commitHash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {
     await this.runGit(repoRoot, ['reset', `--${mode}`, commitHash]);
     this.graphCache.clear();

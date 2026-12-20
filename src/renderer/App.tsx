@@ -99,6 +99,8 @@ export function App() {
   const [rebasePreviewFiles, setRebasePreviewFiles] = useState<BranchCompareResult['files']>([]);
   const [rebaseMergeCommitCount, setRebaseMergeCommitCount] = useState(0);
   const [rebasePlanBaseRef, setRebasePlanBaseRef] = useState<string>();
+  const [rebasePreflight, setRebasePreflight] = useState<{ baseRef: string; planKey: string; conflicts: string[]; conflictCommit?: { hash: string; subject: string }; error?: string } | null>(null);
+  const [rebaseProgress, setRebaseProgress] = useState<{ completed: number; total: number; commitHash: string } | null>(null);
   const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
   const [worktreeError, setWorktreeError] = useState<{ message: string; path?: string; canForce?: boolean } | null>(null);
   const [diffView, setDiffView] = useState<DiffViewPayload | null>(null);
@@ -166,6 +168,7 @@ export function App() {
         }
         case 'busy':
           setBusy(message.payload);
+          if (!message.payload.value) setRebaseProgress(null);
           return;
         case 'notification':
           setNotification(message.payload);
@@ -200,6 +203,12 @@ export function App() {
             setRebaseMergeCommitCount(message.payload.mergeCommitCount);
             setRebasePlanBaseRef(message.payload.baseRef);
           }
+          return;
+        case 'rebasePreflight':
+          if (message.payload.repoRoot === activeRepoRootRef.current) setRebasePreflight(message.payload);
+          return;
+        case 'rebaseProgress':
+          if (message.payload.repoRoot === activeRepoRootRef.current) setRebaseProgress(message.payload);
           return;
         case 'undoEntries':
           setUndoEntries(message.payload.entries);
@@ -448,7 +457,7 @@ export function App() {
     vscode.postMessage({ type: 'loadMore', payload: { repoRoot: activeSnapshot.repoRoot, limit } });
   }, [activeSnapshot]);
 
-  const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch') => {
+  const handleBannerAction = useCallback((action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch' | 'amend' | 'restore-rebase') => {
     if (!activeSnapshot) return;
     const repoRoot = activeSnapshot.repoRoot;
     const state = activeSnapshot.localChanges.specialState ?? '';
@@ -458,6 +467,8 @@ export function App() {
     else if (action === 'pull') vscode.postMessage({ type: 'pullRepo', payload: { repoRoot } });
     else if (action === 'push') vscode.postMessage({ type: 'pushRepo', payload: { repoRoot } });
     else if (action === 'push-with-lease') vscode.postMessage({ type: 'pushWithLeaseRepo', payload: { repoRoot } });
+    else if (action === 'amend') vscode.postMessage({ type: 'openRepoTerminal', payload: { repoRoot } });
+    else if (action === 'restore-rebase' && activeSnapshot.localChanges.rebaseBackup) vscode.postMessage({ type: 'restoreRebaseBackup', payload: { repoRoot, backupRef: activeSnapshot.localChanges.rebaseBackup.ref } });
     else if (action === 'fetch') vscode.postMessage({ type: 'fetchRepo', payload: { repoRoot } });
   }, [activeSnapshot]);
 
@@ -502,8 +513,20 @@ export function App() {
 
   const handleStartRebasePlan = useCallback((baseRef: string, plan: RebasePlanItem[]) => {
     if (!activeSnapshot) return;
+    setRebaseProgress(null);
     setRebasePlannerOpen(false);
     vscode.postMessage({ type: 'startRebasePlan', payload: { repoRoot: activeSnapshot.repoRoot, baseRef, plan } });
+  }, [activeSnapshot]);
+
+  const handlePreflightRebasePlan = useCallback((baseRef: string, plan: RebasePlanItem[]) => {
+    if (!activeSnapshot) return;
+    setRebasePreflight(null);
+    vscode.postMessage({ type: 'preflightRebasePlan', payload: { repoRoot: activeSnapshot.repoRoot, baseRef, plan } });
+  }, [activeSnapshot]);
+
+  const handleOpenRebaseDiff = useCallback((request: Omit<DiffRequest, 'repoRoot'>) => {
+    if (!activeSnapshot) return;
+    vscode.postMessage({ type: 'openDiff', payload: { repoRoot: activeSnapshot.repoRoot, ...request } });
   }, [activeSnapshot]);
 
   const handleCompareUpstream = useCallback(() => {
@@ -580,6 +603,7 @@ export function App() {
           onOpenUndoModal={handleOpenUndoModal}
           onOpenRebasePlanner={handleOpenRebasePlanner}
           onBannerAction={handleBannerAction}
+          rebaseProgress={rebaseProgress}
           onOpenConflictFile={handleOpenConflictFile}
           onResolveConflict={(filePath) => {
             const file = activeSnapshot.localChanges.conflicted.find((candidate) => candidate.path === filePath);
@@ -741,6 +765,10 @@ export function App() {
           busy={busy.value}
           onLoad={handleLoadRebasePlan}
           onStart={handleStartRebasePlan}
+          onOpenFile={handleOpenConflictFile}
+          onOpenDiff={handleOpenRebaseDiff}
+          preflightResult={rebasePreflight}
+          onCheckConflicts={handlePreflightRebasePlan}
           onClose={() => setRebasePlannerOpen(false)}
         />
       ) : null}
