@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { buildGraphRows } from '../../application/graph/buildGraphRows';
@@ -8,6 +9,7 @@ import type {
   BranchCompareResult,
   BranchSummary,
   CommitDetail,
+  CommitSummary,
   CommitStats,
   DiffRequest,
   DiffViewPayload,
@@ -439,6 +441,11 @@ export class GitCliRepository implements GitRepository {
     this.graphCache.clear();
   }
 
+  public async pushWithLease(repoRoot: string): Promise<void> {
+    await this.runGit(repoRoot, ['push', '--force-with-lease']);
+    this.graphCache.clear();
+  }
+
   public async cherryPick(repoRoot: string, commitHash: string): Promise<void> {
     await this.runGit(repoRoot, ['cherry-pick', commitHash]);
     this.graphCache.clear();
@@ -493,8 +500,87 @@ export class GitCliRepository implements GitRepository {
   }
 
   public async rebase(repoRoot: string, onto: string): Promise<void> {
-    await this.runGit(repoRoot, ['rebase', onto]);
-    this.graphCache.clear();
+    try {
+      await this.runGit(repoRoot, ['rebase', onto]);
+    } finally {
+      this.graphCache.clear();
+    }
+  }
+
+  public async getRebaseCommits(repoRoot: string, onto: string): Promise<{ commits: CommitSummary[]; mergeCommitCount: number; previewFiles: BranchCompareResult['files'] }> {
+    const baseRef = onto.trim();
+    if (!baseRef) throw new Error('Choose a base branch for the rebase.');
+    const [raw, comparison] = await Promise.all([
+      this.runGit(repoRoot, [
+        'log', '--reverse', '--date=iso-strict',
+        '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%D%x1e',
+        `${baseRef}..HEAD`
+      ]),
+      this.compareBranches(repoRoot, baseRef, 'HEAD')
+    ]);
+    const commits = parseCommitLog(raw);
+    return {
+      commits,
+      mergeCommitCount: commits.filter((commit) => commit.parentHashes.length > 1).length,
+      previewFiles: comparison.files
+    };
+  }
+
+  public async rebaseWithPlan(
+    repoRoot: string,
+    onto: string,
+    plan: Array<{ hash: string; action: 'pick' | 'squash' | 'fixup' | 'reword' | 'edit' | 'drop' | 'merge'; message?: string }>
+  ): Promise<void> {
+    const baseRef = onto.trim();
+    if (!baseRef) throw new Error('Choose a base branch for the rebase.');
+    if (plan.length === 0) throw new Error('The rebase plan has no commits.');
+    if (plan[0].action === 'squash' || plan[0].action === 'fixup') {
+      throw new Error('The first commit must be kept with pick.');
+    }
+    const preserveMerges = plan.some((item) => item.action === 'merge');
+    const allowedActions = new Set(['pick', 'squash', 'fixup', 'reword', 'edit', 'drop', 'merge']);
+    let hasKeptPrevious = false;
+    for (const item of plan) {
+      if (!allowedActions.has(item.action)) throw new Error('Invalid rebase action.');
+      if (item.action === 'reword' && !item.message?.trim()) {
+        throw new Error('Reword commits need a non-empty message.');
+      }
+      if (item.action === 'drop') continue;
+      if (preserveMerges && (item.action === 'squash' || item.action === 'fixup')) {
+        throw new Error('Squash and fixup are disabled when preserving merge commits.');
+      }
+      if ((item.action === 'squash' || item.action === 'fixup') && !hasKeptPrevious) {
+        throw new Error('Squash and fixup need a previous commit to combine with.');
+      }
+      if (item.action === 'pick' || item.action === 'reword' || item.action === 'edit') hasKeptPrevious = true;
+    }
+
+    const editorPath = path.join(os.tmpdir(), `repoflow-sequence-editor-${Date.now()}-${Math.random().toString(36).slice(2)}.cjs`);
+    const planBase64 = Buffer.from(JSON.stringify(plan), 'utf8').toString('base64');
+    const editorSource = [
+      "const fs = require('node:fs');",
+      "const plan = JSON.parse(Buffer.from(process.argv[2], 'base64').toString('utf8'));",
+      "const todoPath = process.argv[3];",
+      "const lines = fs.readFileSync(todoPath, 'utf8').split(/\\r?\\n/);",
+      "const picks = lines.map((line) => [line.match(/^\\s*pick\\s+([0-9a-f]+)/i)?.[1], line]).filter(([hash]) => hash);",
+      "const quote = (value) => \"'\" + value.replace(/'/g, \"'\\\\''\") + \"'\";",
+      "const applyAction = (line, action, message) => { if (action === 'reword') { const code = \"const cp=require('node:child_process');const m=Buffer.from(process.argv[1],'base64').toString('utf8');cp.execFileSync('git',['commit','--amend','-m',m],{stdio:'inherit'});\"; return [line.replace(/^\\s*pick\\b/, 'pick'), 'exec ' + quote(process.execPath) + ' -e ' + quote(code) + ' ' + Buffer.from(message.trim(), 'utf8').toString('base64')]; } return [line.replace(/^\\s*pick\\b/, action)]; };",
+      "const ordered = plan.some(({ action }) => action === 'merge') ? lines.flatMap((line) => { const match = line.match(/^\\s*pick\\s+([0-9a-f]+)/i); if (!match) return [line]; const item = plan.find(({ hash }) => hash.startsWith(match[1])); if (!item) throw new Error('Commit missing from rebase todo: ' + match[1]); return applyAction(line, item.action, item.message); }) : plan.flatMap(({ hash, action, message }) => { const line = picks.find(([shortHash]) => hash.startsWith(shortHash))?.[1]; if (!line) throw new Error('Commit missing from rebase todo: ' + hash); return applyAction(line, action, message); });",
+      "fs.writeFileSync(todoPath, ordered.join('\\n') + '\\n');"
+    ].join('\n');
+    await fs.writeFile(editorPath, editorSource, 'utf8');
+    try {
+      await this.runGit(repoRoot, ['-c', 'rebase.autoSquash=false', 'rebase', '-i', ...(preserveMerges ? ['--rebase-merges'] : []), baseRef], {
+        env: {
+          GIT_SEQUENCE_EDITOR: `"${process.execPath}" "${editorPath}" ${planBase64}`,
+          GIT_EDITOR: 'true'
+        }
+      });
+      this.graphCache.clear();
+    } finally {
+      this.graphCache.clear();
+      await fs.rm(editorPath, { force: true });
+    }
   }
 
   public async resetTo(repoRoot: string, commitHash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {
@@ -788,7 +874,7 @@ export class GitCliRepository implements GitRepository {
         await this.runGit(repoRoot, ['merge', '--continue', '--no-edit']);
         break;
       case 'rebasing':
-        await this.runGit(repoRoot, ['rebase', '--continue']);
+        await this.runGit(repoRoot, ['rebase', '--continue'], { env: { GIT_EDITOR: 'true' } });
         break;
       case 'cherry-picking':
         await this.runGit(repoRoot, ['cherry-pick', '--continue', '--no-edit']);
@@ -999,14 +1085,15 @@ export class GitCliRepository implements GitRepository {
     return output || 'No textual changes detected for this file.';
   }
 
-  private async runGit(repoRoot: string, args: string[], options?: { logErrors?: boolean }): Promise<string> {
+  private async runGit(repoRoot: string, args: string[], options?: { logErrors?: boolean; env?: NodeJS.ProcessEnv }): Promise<string> {
     this.output.appendLine(`git -C ${repoRoot} ${args.join(' ')}`);
 
     try {
       const result = await execFileAsync('git', ['-C', repoRoot, ...args], {
         encoding: 'utf8',
         windowsHide: true,
-        maxBuffer: 20 * 1024 * 1024
+        maxBuffer: 20 * 1024 * 1024,
+        env: options?.env ? { ...process.env, ...options.env } : process.env
       });
 
       return result.stdout.trimEnd();

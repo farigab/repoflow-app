@@ -5,18 +5,31 @@ import { vscode } from '../vscode';
 interface BranchCompareModalProps {
     snapshot: GraphSnapshot;
     result: BranchCompareResult | null;
+    initialBaseRef?: string;
+    initialTargetRef?: string;
     onClose: () => void;
 }
 
-export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareModalProps) {
+export function BranchCompareModal({ snapshot, result, initialBaseRef, initialTargetRef, onClose }: BranchCompareModalProps) {
     const localBranches = useMemo(() => snapshot.branches.filter((branch) => !branch.remote), [snapshot.branches]);
+    const compareBranches = useMemo(() => {
+        const upstreamBranch = snapshot.branches.find((branch) => branch.remote && (branch.name === initialBaseRef || branch.shortName === initialBaseRef));
+        const upstreamOption = upstreamBranch ?? (initialBaseRef ? {
+            name: initialBaseRef,
+            shortName: initialBaseRef,
+            remote: true,
+            current: false,
+            targetHash: ''
+        } satisfies BranchSummary : undefined);
+        return upstreamOption ? [...localBranches, upstreamOption] : localBranches;
+    }, [initialBaseRef, localBranches, snapshot.branches]);
     const currentBranch = snapshot.localChanges.currentBranch ?? localBranches[0]?.shortName ?? '';
     const defaultBase = localBranches.find((branch) => branch.shortName === 'main' || branch.shortName === 'master')?.shortName ?? currentBranch;
     const fallbackTarget = localBranches.find((branch) => branch.shortName !== defaultBase)?.shortName ?? '';
     const defaultTarget = currentBranch || fallbackTarget;
 
-    const [baseRef, setBaseRef] = useState(defaultBase);
-    const [targetRef, setTargetRef] = useState(defaultTarget);
+    const [baseRef, setBaseRef] = useState(initialBaseRef ?? defaultBase);
+    const [targetRef, setTargetRef] = useState(initialTargetRef ?? defaultTarget);
 
     const handleCompare = () => {
         if (!baseRef || !targetRef || baseRef === targetRef) return;
@@ -49,13 +62,13 @@ export function BranchCompareModal({ snapshot, result, onClose }: BranchCompareM
                         <div className="settings-row">
                             <label className="settings-row__label" htmlFor="cmp-base">Base branch</label>
                             <select id="cmp-base" className="settings-input settings-input--wide" value={baseRef} onChange={(event) => setBaseRef(event.target.value)}>
-                                {localBranches.map((branch) => <option key={`base-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
+                                {compareBranches.map((branch) => <option key={`base-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
                             </select>
                         </div>
                         <div className="settings-row">
                             <label className="settings-row__label" htmlFor="cmp-target">Target branch</label>
                             <select id="cmp-target" className="settings-input settings-input--wide" value={targetRef} onChange={(event) => setTargetRef(event.target.value)}>
-                                {localBranches.map((branch) => <option key={`target-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
+                                {compareBranches.map((branch) => <option key={`target-${branch.name}`} value={branch.shortName}>{formatBranch(branch)}</option>)}
                             </select>
                         </div>
                         <button type="button" disabled={!baseRef || !targetRef || baseRef === targetRef} onClick={handleCompare}>Compare</button>

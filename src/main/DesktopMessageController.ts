@@ -94,6 +94,8 @@ export class DesktopMessageController {
       dropCommit: async (p) => this.handleDropCommit(p),
       mergeCommit: async (p) => this.handleMergeCommit(p),
       rebaseOnCommit: async (p) => this.handleRebaseOnCommit(p),
+      loadRebasePlan: async (p) => this.handleLoadRebasePlan(p),
+      startRebasePlan: async (p) => this.handleStartRebasePlan(p),
       copyHash: async (p) => this.handleCopyHash(p),
       copySubject: async (p) => this.handleCopySubject(p),
       openInTerminal: async (p) => this.handleOpenInTerminal(p),
@@ -131,6 +133,7 @@ export class DesktopMessageController {
       abortOperation: async (p) => this.handleAbortOperation(p),
       pullRepo: async (p) => this.handlePullRepo(p),
       pushRepo: async (p) => this.handlePushRepo(p),
+      pushWithLeaseRepo: async (p) => this.handlePushWithLeaseRepo(p),
       fetchRepo: async (p) => this.handleFetchRepo(p),
       openFile: async (p) => this.handleOpenFile(p),
       compareBranches: async (p) => this.handleCompareBranches(p),
@@ -422,6 +425,23 @@ export class DesktopMessageController {
     });
   }
 
+  private async handleLoadRebasePlan(payload: PayloadFor<'loadRebasePlan'>): Promise<void> {
+    await this.withBusy('Loading commits for rebase...', async () => {
+      const plan = await this.repository.getRebaseCommits(payload.repoRoot, payload.baseRef);
+      await this.postMessage({ type: 'rebasePlan', payload: { repoRoot: payload.repoRoot, baseRef: payload.baseRef, ...plan } });
+    }).catch(async (error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      await this.postMessage({ type: 'rebasePlan', payload: { repoRoot: payload.repoRoot, baseRef: payload.baseRef, commits: [], mergeCommitCount: 0, previewFiles: [] } });
+      await this.postNotification('error', message);
+    });
+  }
+
+  private async handleStartRebasePlan(payload: PayloadFor<'startRebasePlan'>): Promise<void> {
+    await this.executeRepositoryAction(payload.repoRoot, 'Rebasing commits...', async () => {
+      await this.repository.rebaseWithPlan(payload.repoRoot, payload.baseRef, payload.plan);
+    });
+  }
+
   private async handleCopyHash(payload: PayloadFor<'copyHash'>): Promise<void> {
     clipboard.writeText(payload.hash);
     await this.postNotification('info', 'Hash copied to clipboard.');
@@ -692,6 +712,13 @@ export class DesktopMessageController {
     });
   }
 
+  private async handlePushWithLeaseRepo(payload: PayloadFor<'pushWithLeaseRepo'>): Promise<void> {
+    if (!await this.confirm('Force-with-lease updates the remote only if it has not changed since your last fetch. Continue?', 'Force Push (lease)')) return;
+    await this.executeRepositoryAction(payload.repoRoot, 'Pushing with lease...', async () => {
+      await this.repository.pushWithLease(payload.repoRoot);
+    });
+  }
+
   private async handleFetchRepo(payload: PayloadFor<'fetchRepo'>): Promise<void> {
     await this.executeRepositoryAction(payload.repoRoot, 'Fetching...', async () => {
       await this.repository.fetch(payload.repoRoot);
@@ -756,6 +783,7 @@ export class DesktopMessageController {
     }).catch(async (error) => {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.appendLine(`[ui-error] ${message}`);
+      await this.refresh(repoRoot);
       await this.postNotification('error', message);
     });
   }

@@ -122,7 +122,7 @@ export function LocalChangesPanel({ status, onStage, onStageAll, onUnstageAll, o
                 </span>
             </div>
 
-            <FileSection title="Conflicts" sectionType="conflicts" files={status.conflicted} onPrimaryAction={onStage} primaryLabel="Stage" onDiscard={onDiscard} />
+            <FileSection title="Conflicts" sectionType="conflicts" files={status.conflicted} onPrimaryAction={onStage} primaryLabel="Mark Resolved" onDiscard={onDiscard} />
             <FileSection
                 title="Staged"
                 sectionType="staged"

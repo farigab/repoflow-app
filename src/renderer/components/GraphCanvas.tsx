@@ -20,8 +20,11 @@ interface GraphCanvasProps {
     onOpenWorktreeModal: () => void;
     onOpenBranchCompareModal: () => void;
     onOpenUndoModal: () => void;
-    onBannerAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'fetch') => void;
+    onOpenRebasePlanner: () => void;
+    onBannerAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch') => void;
     onOpenConflictFile: (filePath: string) => void;
+    onResolveConflict: (filePath: string) => void;
+    onCompareUpstream: () => void;
 }
 
 interface HoverTooltip {
@@ -108,10 +111,12 @@ function formatTimeAgo(isoDate: string): string {
     return `${days}d ago`;
 }
 
-function RepoStatusBanner({ status, onAction, onOpenConflictFile }: {
+function RepoStatusBanner({ status, onAction, onOpenConflictFile, onResolveConflict, onCompareUpstream }: {
     status: WorkingTreeStatus;
-    onAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'fetch') => void;
+    onAction: (action: 'continue' | 'skip' | 'abort' | 'pull' | 'push' | 'push-with-lease' | 'fetch') => void;
     onOpenConflictFile: (filePath: string) => void;
+    onResolveConflict: (filePath: string) => void;
+    onCompareUpstream: () => void;
 }) {
     const hasSpecialState = Boolean(status.specialState);
     const hasConflicts = status.conflicted.length > 0;
@@ -179,28 +184,50 @@ function RepoStatusBanner({ status, onAction, onOpenConflictFile }: {
                             <i className="codicon codicon-arrow-up" aria-hidden="true" /> Push
                         </button>
                     )}
+                    {!hasSpecialState && status.upstream && status.ahead > 0 && (
+                        <button type="button" className="repo-status-banner__btn" onClick={() => onAction('push-with-lease')} title="Safely update rewritten remote history if it has not changed since your last fetch">
+                            <i className="codicon codicon-shield" aria-hidden="true" /> Force Push (lease)
+                        </button>
+                    )}
+                    {!hasSpecialState && status.upstream && (status.ahead > 0 || status.behind > 0) && (
+                        <button type="button" className="repo-status-banner__btn" onClick={onCompareUpstream} title={`Compare ${status.currentBranch ?? 'current branch'} with ${status.upstream}`}>
+                            <i className="codicon codicon-diff" aria-hidden="true" /> Compare
+                        </button>
+                    )}
                     <button type="button" className="repo-status-banner__btn repo-status-banner__btn--icon" onClick={() => onAction('fetch')} title="Fetch remote refs">
                         <i className="codicon codicon-sync" aria-hidden="true" />
                     </button>
                 </div>
             </div>
+            {status.specialState === 'rebasing' && !hasConflicts && (
+                <div className="repo-status-banner__conflicts-label"><i className="codicon codicon-info" aria-hidden="true" /> Rebase paused. Amend the current commit if needed, then select Continue.</div>
+            )}
             {hasConflicts && (
                 <div className="repo-status-banner__conflicts">
                     <span className="repo-status-banner__conflicts-label">
-                        <i className="codicon codicon-warning" aria-hidden="true" /> {status.conflicted.length} conflict{status.conflicted.length > 1 ? 's' : ''} — click to open:
+                        <i className="codicon codicon-warning" aria-hidden="true" /> Resolve each file, then mark it resolved:
                     </span>
                     <div className="repo-status-banner__conflicts-list">
                         {status.conflicted.map((f) => (
-                            <button
-                                key={f.path}
-                                type="button"
-                                className="repo-status-banner__conflict-file"
-                                onClick={() => onOpenConflictFile(f.path)}
-                                title={`Open ${f.path}`}
-                            >
-                                <i className="codicon codicon-file" aria-hidden="true" />
-                                {f.path}
-                            </button>
+                            <div key={f.path} className="repo-status-banner__conflict-item">
+                                <button
+                                    type="button"
+                                    className="repo-status-banner__conflict-file"
+                                    onClick={() => onOpenConflictFile(f.path)}
+                                    title={`Open ${f.path}`}
+                                >
+                                    <i className="codicon codicon-file" aria-hidden="true" />
+                                    {f.path}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="repo-status-banner__resolve-btn"
+                                    onClick={() => onResolveConflict(f.path)}
+                                    title={`Stage ${f.path} as resolved`}
+                                >
+                                    <i className="codicon codicon-check" aria-hidden="true" /> Resolved
+                                </button>
+                            </div>
                         ))}
                     </div>
                 </div>
@@ -253,7 +280,7 @@ function highlightText(text: string, pattern: RegExp | null): ReactNode {
     return <>{parts}</>;
 }
 
-export function GraphCanvas({ snapshot, selectedCommitHash, selectedUncommitted, onSelectCommit, onSelectUncommitted, onOpenContextMenu, onLoadMore, onOpenSettings, onOpenPR, onOpenBranches, onOpenDeleteBranches, onOpenStashModal, onOpenWorktreeModal, onOpenBranchCompareModal, onOpenUndoModal, onBannerAction, onOpenConflictFile }: GraphCanvasProps) {
+export function GraphCanvas({ snapshot, selectedCommitHash, selectedUncommitted, onSelectCommit, onSelectUncommitted, onOpenContextMenu, onLoadMore, onOpenSettings, onOpenPR, onOpenBranches, onOpenDeleteBranches, onOpenStashModal, onOpenWorktreeModal, onOpenBranchCompareModal, onOpenUndoModal, onOpenRebasePlanner, onBannerAction, onOpenConflictFile, onResolveConflict, onCompareUpstream }: GraphCanvasProps) {
     const rowHeight = 46;
     const laneGap = 20;
     const graphWidth = Math.max(110, 52 + (snapshot.maxLane + 1) * laneGap);
@@ -466,12 +493,13 @@ export function GraphCanvas({ snapshot, selectedCommitHash, selectedUncommitted,
                     onOpenBranches={onOpenBranches}
                     onOpenBranchCompareModal={onOpenBranchCompareModal}
                     onOpenUndoModal={onOpenUndoModal}
+                    onOpenRebasePlanner={onOpenRebasePlanner}
                     onOpenDeleteBranches={onOpenDeleteBranches}
                     onOpenSettings={onOpenSettings}
                 />
             </header>
 
-            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} />
+            <RepoStatusBanner status={snapshot.localChanges} onAction={onBannerAction} onOpenConflictFile={onOpenConflictFile} onResolveConflict={onResolveConflict} onCompareUpstream={onCompareUpstream} />
 
             <div className="graph__body">
                 {searchOpen && (

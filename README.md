@@ -138,8 +138,12 @@ npm run dist:macx64
 - commit selection and commit details
 - filtering and load more
 - stage / unstage / discard
+- conflict workflow with per-file open and mark-resolved actions, then continue or abort the in-progress operation
 - fetch / pull / push
+- upstream divergence counts with direct pull/push actions and a one-click comparison of the current branch against its upstream
 - checkout / cherry-pick / revert / drop / merge / rebase actions
+- interactive rebase planner with commit reordering, squash, fixup, reword, edit, drop, and a live history preview
+  - Reword replaces the selected commit message; Edit pauses the rebase so you can amend the commit and continue from the repository status banner.
 - stashes
 - worktrees
 - repo settings
